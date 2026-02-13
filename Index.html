@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Friend - High Definition Call & Admin</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        :root { --primary: #128C7E; --dark: #075E54; --accent: #25D366; --bg: #ece5dd; --admin: #2c3e50; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); overflow: hidden; }
+        .hidden { display: none !important; }
+        .screen { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 100; overflow-y: auto; }
+        .header { background: var(--dark); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; position: sticky; top: 0; z-index: 10; }
+        .card { background: white; margin: 15px; padding: 20px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .btn { border: none; padding: 12px; border-radius: 25px; cursor: pointer; font-weight: bold; width: 100%; margin-top: 10px; font-size: 16px; transition: 0.3s; }
+        .input-box { width: 100%; padding: 12px; margin-top: 10px; border-radius: 10px; border: 1px solid #ddd; box-sizing: border-box; }
+        
+        /* User UI */
+        .u-item { display: flex; align-items: center; gap: 12px; padding: 15px; background: white; margin: 8px 12px; border-radius: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .u-av { width: 55px; height: 55px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); }
+
+        /* Admin UI */
+        .adm-card { border-left: 5px solid var(--admin); padding: 10px; margin-bottom: 10px; background: #f9f9f9; border-radius: 8px; }
+        .ss-img { width: 100%; max-height: 200px; object-fit: contain; margin-top: 10px; border-radius: 8px; border: 1px solid #ddd; }
+
+        /* Call Screen */
+        #call-screen { position: fixed; inset: 0; background: #0b141a; color: white; z-index: 10000; display: none; flex-direction: column; align-items: center; justify-content: space-around; }
+        .c-av { width: 150px; height: 150px; border-radius: 50%; border: 3px solid var(--accent); }
+        .call-btn { width: 70px; height: 70px; border-radius: 50%; border: none; font-size: 28px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; }
+    </style>
+</head>
+<body>
+
+<div id="scr-auth" class="screen">
+    <div style="text-align: center; margin-top: 80px;">
+        <h1 style="color: var(--dark); font-size: 45px;">Friend</h1>
+        <div class="card">
+            <input type="text" id="reg-name" class="input-box" placeholder="আপনার নাম">
+            <select id="reg-role" class="input-box">
+                <option value="male">আমি একজন ছেলে</option>
+                <option value="female">আমি একজন মেয়ে</option>
+            </select>
+            <button class="btn" style="background: var(--primary); color: white;" onclick="doAuth()">শুরু করুন</button>
+            <p onclick="openAdminLogin()" style="color:#888; margin-top:25px; cursor:pointer; font-size:12px; text-decoration:underline;">অ্যাডমিন লগইন</p>
+        </div>
+    </div>
+</div>
+
+<div id="scr-adm-login" class="screen hidden">
+    <div class="header" style="background:var(--admin)"><span>Admin Portal</span><button onclick="location.reload()" style="background:none; border:none; color:white;">✖</button></div>
+    <div class="card">
+        <h3>অ্যাডমিন পাসওয়ার্ড</h3>
+        <input type="password" id="adm-pass" class="input-box" placeholder="পাসওয়ার্ড দিন">
+        <button class="btn" style="background: var(--admin); color: white;" onclick="checkAdmin()">লগইন</button>
+    </div>
+</div>
+
+<div id="scr-admin" class="screen hidden">
+    <div class="header" style="background:var(--admin)">
+        <span>Admin Master</span>
+        <button onclick="location.reload()" style="background:red; border:none; color:white; padding:5px 10px; border-radius:5px;">Logout</button>
+    </div>
+    <div style="padding: 10px;">
+        <div class="card">
+            <h4>কিউআর কোড (QR) আপডেট করুন</h4>
+            <input type="file" id="new-qr" class="input-box" accept="image/*" onchange="updateAdminQR(this)">
+        </div>
+        
+        <div class="card">
+            <h4>রিচার্জ রিকোয়েস্ট (ছেলেরা)</h4>
+            <div id="list-recharge">অপেক্ষা করুন...</div>
+        </div>
+
+        <div class="card" style="background:#fff8ef">
+            <h4>উইথড্র রিকোয়েস্ট (মেয়েরা)</h4>
+            <div id="list-withdraw">অপেক্ষা করুন...</div>
+        </div>
+
+        <div class="card">
+            <h4>ইউজার ম্যানেজমেন্ট</h4>
+            <div id="list-all-users">অপেক্ষা করুন...</div>
+        </div>
+    </div>
+</div>
+
+<div id="scr-dash" class="screen hidden">
+    <div class="header">
+        <span>Friend Live</span>
+        <span id="bal-view">₹0.00</span>
+    </div>
+    <div id="wallet-btns" style="padding: 10px;"></div>
+    <div id="u-list" style="flex:1; overflow-y:auto;"></div>
+</div>
+
+<div id="call-screen">
+    <div style="text-align:center;">
+        <img id="c-img" class="c-av" src="">
+        <h2 id="c-user">User</h2>
+        <div id="c-status" style="color:var(--accent);">Connecting...</div>
+        <div id="c-timer" style="font-size:30px; margin-top:10px;" class="hidden">00:00</div>
+    </div>
+    <div style="display:flex; gap:50px;">
+        <button id="ans-btn" class="call-btn" style="background:var(--accent);" onclick="ansCall()">📞</button>
+        <button class="call-btn" style="background:#ff3b30;" onclick="hangup()">✖</button>
+    </div>
+    <audio id="remote-audio-player" autoplay playsinline></audio>
+</div>
+
+<div id="scr-recharge" class="screen hidden">
+    <div class="header"><button onclick="closePop()">←</button> <span>রিচার্জ করুন</span></div>
+    <div class="card" style="text-align:center;">
+        <img id="qr-display" src="" style="width:200px; height:200px; border:1px solid #ddd; margin-bottom:15px;">
+        <input type="number" id="re-amt" class="input-box" placeholder="টাকার পরিমাণ (মিনিমাম ৫০)">
+        <p>পেমেন্ট স্ক্রিনশট দিন:</p>
+        <input type="file" id="re-ss" class="input-box" accept="image/*">
+        <button class="btn" style="background:var(--accent); color:white;" onclick="submitRecharge()">রিকোয়েস্ট পাঠান</button>
+    </div>
+</div>
+
+<div id="scr-withdraw" class="screen hidden">
+    <div class="header"><span>উইথড্র (UPI)</span><button onclick="closePop()">✖</button></div>
+    <div class="card">
+        <input type="text" id="upi-id" class="input-box" placeholder="UPI ID (e.g. name@ybl)">
+        <input type="number" id="w-amt" class="input-box" placeholder="টাকার পরিমাণ">
+        <button class="btn" style="background:orange; color:white;" onclick="requestWith()">উইথড্র পাঠান</button>
+    </div>
+</div>
+
+<script>
+    // --- FIREBASE CONFIG ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyATxne5IejhbvXQ4nRAI_ggfR1LzSrx1Fo",
+        databaseURL: "https://sasta-bazaar-5a1f6-default-rtdb.firebaseio.com",
+        projectId: "sasta-bazaar-5a1f6"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let myId, myData, targetId, billingInt, sec = 0, localStream;
+
+    // --- AUTH ---
+    function doAuth() {
+        const name = document.getElementById('reg-name').value.trim();
+        const role = document.getElementById('reg-role').value;
+        if(!name) return;
+        myId = name.toLowerCase().replace(/\s+/g, '_');
+        db.ref('users/'+myId).once('value', s => {
+            if(!s.exists()) {
+                db.ref('users/'+myId).set({ name, role, wallet: (role==='male'?6:0), pic: 'https://avatar.iran.liara.run/public', dID: navigator.userAgent });
+            }
+            localStorage.setItem('f_uid', myId);
+            runDashboard();
+        });
+    }
+
+    function runDashboard() {
+        myId = localStorage.getItem('f_uid');
+        document.getElementById('scr-auth').classList.add('hidden');
+        document.getElementById('scr-dash').classList.remove('hidden');
+
+        db.ref('users/'+myId).on('value', s => {
+            myData = s.val();
+            document.getElementById('bal-view').innerText = "₹" + myData.wallet.toFixed(2);
+            renderWalletUI();
+        });
+
+        db.ref('calls/'+myId).on('value', s => {
+            const c = s.val();
+            if(c && c.status === 'ringing') { targetId = c.from; openCallUI(c.fromName, c.fromPic, true); }
+            else if(!c) { document.getElementById('call-screen').style.display='none'; stopCall(); }
+        });
+
+        loadUserList();
+        db.ref('admin/qr').on('value', s => document.getElementById('qr-display').src = s.val());
+    }
+
+    // --- ADMIN SYSTEM ---
+    function openAdminLogin() { document.getElementById('scr-adm-login').classList.remove('hidden'); }
+
+    function checkAdmin() {
+        const pass = document.getElementById('adm-pass').value;
+        if(pass === "787648255") {
+            document.getElementById('scr-adm-login').classList.add('hidden');
+            document.getElementById('scr-auth').classList.add('hidden');
+            document.getElementById('scr-admin').classList.remove('hidden');
+            loadAdminData();
+        } else { alert("ভুল পাসওয়ার্ড!"); }
+    }
+
+    function loadAdminData() {
+        // Recharge Requests
+        db.ref('requests/recharge').on('value', s => {
+            const area = document.getElementById('list-recharge'); area.innerHTML = "";
+            s.forEach(c => {
+                area.innerHTML += `<div class="adm-card">
+                    <b>${c.val().name}</b> - ₹${c.val().amt} <br>
+                    <img src="${c.val().ss}" class="ss-img">
+                    <button class="btn" style="background:green; color:white;" onclick="approvePay('${c.val().uid}', ${c.val().amt}, '${c.key}')">টাকা অ্যাড করুন</button>
+                </div>`;
+            });
+        });
+
+        // Withdraw Requests
+        db.ref('requests/withdraw').on('value', s => {
+            const area = document.getElementById('list-withdraw'); area.innerHTML = "";
+            s.forEach(c => {
+                area.innerHTML += `<div class="adm-card">
+                    <b>${c.val().name}</b> - ₹${c.val().amt} <br>
+                    UPI ID: <span style="color:blue">${c.val().upi}</span> <br>
+                    <button class="btn" style="background:orange; color:white;" onclick="db.ref('requests/withdraw/${c.key}').remove()">পেমেন্ট সম্পন্ন</button>
+                </div>`;
+            });
+        });
+
+        // All Users
+        db.ref('users').on('value', s => {
+            const area = document.getElementById('list-all-users'); area.innerHTML = "";
+            s.forEach(u => {
+                area.innerHTML += `<div class="u-item">
+                    <span>${u.val().name} (${u.val().role}) - ₹${u.val().wallet}</span>
+                    <button onclick="db.ref('users/${u.key}').remove()" style="color:red; margin-left:10px;">Delete</button>
+                </div>`;
+            });
+        });
+    }
+
+    function approvePay(uid, amt, key) {
+        db.ref('users/'+uid+'/wallet').transaction(w => (w||0) + parseFloat(amt));
+        db.ref('requests/recharge/'+key).remove();
+        alert("টাকা অ্যাড করা হয়েছে!");
+    }
+
+    function updateAdminQR(input) {
+        const r = new FileReader();
+        r.onload = e => db.ref('admin/qr').set(e.target.result);
+        r.readAsDataURL(input.files[0]);
+    }
+
+    // --- CALLING (Two-Way) ---
+    async function makeCall(tid, tname, tpic) {
+        if(myData.wallet < 3) return alert("ব্যালেন্স নেই!");
+        targetId = tid; openCallUI(tname, tpic, false);
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            db.ref('calls/'+targetId).set({ from: myId, fromName: myData.name, fromPic: myData.pic, status: 'ringing' });
+            db.ref('calls/'+targetId).on('value', s => {
+                if(s.val() && s.val().status === 'connected') startCallLogic();
+            });
+        } catch(e) { alert("মাইক্রোফোন চালু করুন!"); }
+    }
+
+    async function ansCall() {
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            document.getElementById('remote-audio-player').srcObject = localStream;
+            db.ref('calls/'+myId).update({ status: 'connected' });
+            startCallLogic();
+        } catch(e) { alert("এরর!"); }
+    }
+
+    function startCallLogic() {
+        if(billingInt) return;
+        document.getElementById('c-status').innerText = "লাইভ কথা হচ্ছে...";
+        document.getElementById('c-timer').classList.remove('hidden');
+        document.getElementById('ans-btn').classList.add('hidden');
+        billingInt = setInterval(() => {
+            sec++;
+            document.getElementById('c-timer').innerText = new Date(sec * 1000).toISOString().substr(14, 5);
+            if(sec % 60 === 0) {
+                const boy = (myData.role==='male'?myId:targetId);
+                const girl = (myData.role==='female'?myId:targetId);
+                db.ref('users/'+boy+'/wallet').transaction(w => (w < 3 ? (hangup(), w) : w - 3));
+                db.ref('users/'+girl+'/wallet').transaction(w => (w||0) + 0.50);
+            }
+        }, 1000);
+    }
+
+    function hangup() {
+        db.ref('calls/'+myId).remove();
+        if(targetId) db.ref('calls/'+targetId).remove();
+        location.reload();
+    }
+
+    function stopCall() { clearInterval(billingInt); if(localStream) localStream.getTracks().forEach(t => t.stop()); }
+
+    // --- UI & RECHARGE ---
+    function submitRecharge() {
+        const amt = document.getElementById('re-amt').value;
+        const file = document.getElementById('re-ss').files[0];
+        if(amt < 50 || !file) return alert("সঠিক তথ্য দিন!");
+        const r = new FileReader();
+        r.onload = e => {
+            db.ref('requests/recharge').push({ uid: myId, name: myData.name, amt, ss: e.target.result });
+            alert("রিকোয়েস্ট অ্যাডমিনকে পাঠানো হয়েছে!"); closePop();
+        };
+        r.readAsDataURL(file);
+    }
+
+    function requestWith() {
+        const upi = document.getElementById('upi-id').value;
+        const amt = document.getElementById('w-amt').value;
+        if(!upi.includes('@') || amt > myData.wallet) return alert("সঠিক তথ্য দিন!");
+        db.ref('requests/withdraw').push({ uid: myId, name: myData.name, upi, amt });
+        db.ref('users/'+myId+'/wallet').transaction(w => w - amt);
+        alert("রিকোয়েস্ট পাঠানো হয়েছে!"); closePop();
+    }
+
+    function openCallUI(n, p, isInc) {
+        document.getElementById('call-screen').style.display='flex';
+        document.getElementById('c-user').innerText=n;
+        document.getElementById('c-img').src=p;
+        document.getElementById('ans-btn').classList.toggle('hidden', !isInc);
+    }
+
+    function loadUserList() {
+        db.ref('users').on('value', s => {
+            const l = document.getElementById('u-list'); l.innerHTML = "";
+            s.forEach(u => {
+                if(u.key !== myId && u.val().role !== myData.role) {
+                    l.innerHTML += `<div class="u-item" onclick="makeCall('${u.key}','${u.val().name}','${u.val().pic}')">
+                        <img src="${u.val().pic}" class="u-av">
+                        <div style="flex:1"><b>${u.val().name}</b><br><small style="color:green">Active Now</small></div>
+                        <button style="background:var(--primary); color:white; border:none; padding:8px 15px; border-radius:12px;">Call</button>
+                    </div>`;
+                }
+            });
+        });
+    }
+
+    function renderWalletUI() {
+        const a = document.getElementById('wallet-btns');
+        if(myData.role === 'male') a.innerHTML = `<button class="btn" style="background:var(--accent); color:white;" onclick="document.getElementById('scr-recharge').classList.remove('hidden')">RECHARGE (Min ₹50)</button>`;
+        else a.innerHTML = `<button class="btn" style="background:orange; color:white;" onclick="document.getElementById('scr-withdraw').classList.remove('hidden')">WITHDRAW EARNINGS</button>`;
+    }
+
+    function closePop() { document.getElementById('scr-recharge').classList.add('hidden'); document.getElementById('scr-withdraw').classList.add('hidden'); }
+    if(localStorage.getItem('f_uid')) runDashboard();
+</script>
+</body>
+</html>
